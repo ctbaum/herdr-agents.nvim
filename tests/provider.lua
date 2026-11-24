@@ -7,7 +7,7 @@ assert(vim.deep_equal(assert(herdr.shell_words([[claude '--resume' 'id with spac
   { "claude", "--resume", "id with spaces", "it's" }))
 assert(vim.deep_equal(assert(herdr.agent_args([[claude '--model' 'sonnet 5']], "claude")), { "--model", "sonnet 5" }))
 local invalid, err = herdr.agent_args("wrapper claude", "claude")
-assert(not invalid and err:find("expected claude executable"))
+assert(not invalid and err and err:find("expected claude executable"))
 assert(herdr.bracketed_paste("first\r\nsecond\27[201~") == "\27[200~first\nsecond[201~\27[201~")
 assert(herdr.bracketed_paste("\27[200~already wrapped\27[201~") == "\27[200~already wrapped\27[201~")
 assert(herdr.agent_name("claude", "W4W:p1") == "nvim-claude-w4w-p1")
@@ -29,8 +29,10 @@ local serial, close_fail, close_keeps_pane = 0, false, false
 local split_env
 local ide_connected = true
 local notifications = {}
+---@diagnostic disable: duplicate-set-field
 vim.notify = function(message, level) notifications[#notifications + 1] = { message = message, level = level } end
 vim.fn.system = function(argv)
+  assert(type(argv) == "table", "expected an argument list")
   calls[#calls + 1] = vim.deepcopy(argv)
   return ""
 end
@@ -40,6 +42,9 @@ vim.fn.jobstart = function(argv, opts)
 end
 vim.fn.jobstop = function() return 1 end
 vim.defer_fn = function(callback) deferred[#deferred + 1] = callback end
+local function expect_jobs(count)
+  assert(vim.wait(100, function() return #jobs == count end))
+end
 herdr.json = function(argv)
   calls[#calls + 1] = vim.deepcopy(argv)
   if argv[2] == "current" then
@@ -65,6 +70,7 @@ herdr.socket_json = function(method, params)
   panes[id] = { pane_id = id, terminal_id = "term_" .. serial, cwd = params.cwd }
   return { result = { pane = vim.deepcopy(panes[id]) } }
 end
+---@diagnostic enable: duplicate-set-field
 for _, agent in ipairs({ "claude", "codex", "pi" }) do
   panes.other = { agent = agent, pane_id = "other", terminal_id = "unrelated", tab_id = "tab", workspace_id = "workspace" }
   local provider = herdr.provider({ agent = agent, process = agent })
@@ -93,8 +99,8 @@ assert(not vim.iter(calls):any(function(call)
   if call[2] == "split" then return false end
   return vim.iter(call):any(function(arg) return tostring(arg):find("private-value", 1, true) ~= nil end)
 end), "environment values must not appear in process arguments")
-assert(#deferred == 1)
-deferred[1]()
+assert(#deferred == 0, "first launch must not wait on a timer")
+expect_jobs(1)
 assert(jobs[1].argv[4] == "nvim-claude-editor")
 assert(jobs[1].argv[#jobs[1].argv] == "session-1")
 panes[first].agent = "claude"
@@ -123,34 +129,31 @@ assert(provider.pane() == nil and not provider.paste("not a shell command"))
 assert(provider.open("claude", {}, nil, false))
 local second = provider.pane()
 assert(second ~= first and panes[first], "leave the old shell alone")
-assert(#deferred == 2)
-deferred[2]()
+expect_jobs(2)
 jobs[1].opts.on_exit(1, 1)
 vim.wait(20, function() return false end)
 assert(panes[second], "old launch callback must not close replacement")
 -- A scheduled busy retry must also be cancelled by reconnect/close.
 jobs[2].opts.on_stderr(2, { "agent_pane_busy" })
 jobs[2].opts.on_exit(2, 1)
-vim.wait(100, function() return #deferred > 2 end)
-assert(#deferred == 3)
+assert(vim.wait(100, function() return #deferred == 1 end))
 close_fail = true
 assert(not provider.close())
 assert(panes[second])
 close_fail = false
 assert(provider.close())
-deferred[3]()
+deferred[1]()
 assert(#jobs == 2, "cancelled retry must not start")
 assert(provider.open("claude", {}, nil, false))
 local third = provider.pane()
-assert(#deferred == 4)
-deferred[4]()
+expect_jobs(3)
 panes[third].terminal_id = "reused-terminal"
 assert(provider.pane() == nil)
 assert(provider.close() and panes[third], "do not close a reused pane id")
 local codex = herdr.provider(vim.tbl_extend("force", opts, { agent = "codex", process = "codex" }))
 assert(codex.open("codex", {}, nil, false))
 local codex_pane = codex.pane()
-deferred[#deferred]()
+expect_jobs(4)
 panes[codex_pane].agent = "codex"
 jobs[#jobs].opts.on_exit(#jobs, 0)
 assert(vim.wait(100, function()
@@ -162,7 +165,7 @@ assert(codex.close())
 
 local function reset()
   calls, jobs, panes, deferred, listed_agents = {}, {}, {}, {}, nil
-  serial, close_fail, close_keeps_pane = 0, false, false
+  close_fail, close_keeps_pane = false, false
   split_env, ide_connected, notifications = nil, false, {}
 end
 
@@ -221,8 +224,8 @@ local exact = herdr.provider(opts)
 exact.recover_once()
 assert(exact.open("claude --resume stale --dangerously-skip-permissions", {}, nil, false))
 assert(not panes.old and count_call("pane", "close") == 1)
-assert(count_call("pane", "split") == 1 and #deferred == 1)
-deferred[1]()
+assert(count_call("pane", "split") == 1)
+expect_jobs(1)
 assert(jobs[1].argv[4] == "nvim-claude-editor")
 assert(vim.deep_equal(vim.list_slice(jobs[1].argv, 12), {
   "--resume", "native-session", "--dangerously-skip-permissions",
@@ -285,7 +288,7 @@ local legacy = herdr.provider(opts)
 legacy.recover_once()
 assert(legacy.open("claude --dangerously-skip-permissions", {}, nil, false))
 assert(panes.legacy and panes.unrelated and count_call("pane", "close") == 0 and count_call("pane", "split") == 1)
-deferred[1]()
+expect_jobs(1)
 assert(vim.deep_equal(vim.list_slice(jobs[1].argv, 12), {
   "--dangerously-skip-permissions",
 }))
@@ -293,23 +296,31 @@ assert(vim.deep_equal(vim.list_slice(jobs[1].argv, 12), {
 reset()
 local failed = herdr.provider(opts)
 assert(failed.open("claude --model retained", {}, nil, false))
-deferred[1]()
+expect_jobs(1)
 close_fail = true
 jobs[1].opts.on_exit(1, 1)
 assert(vim.wait(100, function() return failed.status().state == "stopped" end))
 assert(not failed.open("claude --model corrected", {}, nil, false), "failed cleanup must not remain starting")
 close_fail = false
 assert(failed.open("claude --model corrected", {}, nil, false))
-deferred[2]()
+expect_jobs(2)
 assert(jobs[2].argv[#jobs[2].argv] == "corrected", "current arguments must replace failed launch arguments")
 
 reset()
 local retry = herdr.provider(opts)
 assert(retry.open("claude --model retained", {}, nil, false))
-deferred[1]()
+expect_jobs(1)
 jobs[1].opts.on_exit(1, 1)
 assert(vim.wait(100, function() return retry.status().state == "stopped" end))
 assert(retry.open("claude", {}, nil, false))
-deferred[2]()
+expect_jobs(2)
 assert(jobs[2].argv[#jobs[2].argv] == "retained", "an argument-free retry must retain failed launch arguments")
+
+reset()
+local long = herdr.provider(opts)
+local arg = ("'"):rep(vim.fn.has("mac") == 1 and 256 or 1024)
+assert(long.open("claude " .. vim.fn.shellescape(arg), {}, nil, false))
+assert(#deferred == 1 and #jobs == 0, "an oversized encoded command needs the settle delay")
+deferred[1]()
+assert(jobs[1].argv[#jobs[1].argv] == arg)
 print("herdr-agents provider identity, lifecycle, framing, and parsing tests passed")

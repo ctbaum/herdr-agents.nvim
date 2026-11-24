@@ -433,7 +433,18 @@ function M.provider(opts)
       end
       return true
     end
-    vim.defer_fn(start, 500)
+    -- shortcut: long commands keep the settle delay until Herdr can wait for the shell's input mode.
+    local canonical_limit = vim.fn.has("mac") == 1 and 1024 or 4096
+    local bytes = #opts.process + 15 -- executable quotes, bracketed paste, and Enter
+    for _, arg in ipairs(final_args) do
+      local _, quotes = arg:gsub("'", "")
+      bytes = bytes + #arg + 3 + 3 * quotes -- space, enclosing quotes, and escaped single quotes
+    end
+    if bytes >= canonical_limit then
+      vim.defer_fn(start, 500)
+    else
+      vim.schedule(start)
+    end
     return true
   end
 
