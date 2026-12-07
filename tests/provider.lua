@@ -24,6 +24,11 @@ assert(vim.deep_equal(
   { "--session", "/tmp/new session.jsonl", "--model", "test" }
 ))
 
+assert(vim.deep_equal(
+  herdr.resume_args("agy", { "-c", "--resume=older", "-r", "old", "--model", "test" }, "new"),
+  { "--conversation", "new", "--model", "test" }
+))
+
 local calls, jobs, panes, deferred, listed_agents = {}, {}, {}, {}, nil
 local serial, close_fail, close_keeps_pane = 0, false, false
 local split_env
@@ -71,7 +76,7 @@ herdr.socket_json = function(method, params)
   return { result = { pane = vim.deepcopy(panes[id]) } }
 end
 ---@diagnostic enable: duplicate-set-field
-for _, agent in ipairs({ "claude", "codex", "pi" }) do
+for _, agent in ipairs({ "claude", "codex", "pi", "agy" }) do
   panes.other = { agent = agent, pane_id = "other", terminal_id = "unrelated", tab_id = "tab", workspace_id = "workspace" }
   local provider = herdr.provider({ agent = agent, process = agent })
   assert(provider.pane() == nil, "must not adopt an unrelated same-tab agent")

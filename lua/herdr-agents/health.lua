@@ -48,6 +48,12 @@ function M.check()
     end
   end
 
+  if vim.tbl_contains(enabled, "agy") then
+    executable("agy", false)
+  else
+    vim.health.info("agy adapter is disabled")
+  end
+
   if vim.env.HERDR_SOCKET_PATH and vim.env.HERDR_SOCKET_PATH ~= "" then
     vim.health.ok("running inside Herdr")
   else

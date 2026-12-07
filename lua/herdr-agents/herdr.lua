@@ -124,11 +124,15 @@ local function without_session_args(agent, args)
   local index = 1
   while index <= #args do
     local arg = args[index]
+    local flag = arg:match("^[^=]+")
+    local agy_resume = agent == "agy" and (flag == "--conversation" or flag == "--resume" or flag == "-r")
     local consumes_value = (agent == "claude" and arg == "--resume")
       or (agent == "codex" and arg == "resume")
       or (agent == "pi" and arg == "--session")
+      or (agy_resume and flag == arg)
     local inline = (agent == "claude" and arg:match("^%-%-resume="))
       or (agent == "pi" and arg:match("^%-%-session="))
+      or agy_resume or (agent == "agy" and (flag == "--continue" or flag == "-c"))
     if consumes_value then
       index = index + 2
     elseif inline then
@@ -150,6 +154,8 @@ function M.resume_args(agent, args, session)
     result = { "resume", session }
   elseif agent == "pi" then
     result = { "--session", session }
+  elseif agent == "agy" then
+    result = { "--conversation", session }
   else
     return vim.deepcopy(args)
   end

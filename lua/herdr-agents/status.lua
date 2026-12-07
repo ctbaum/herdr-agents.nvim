@@ -1,5 +1,5 @@
 local M = {}
-local agents = { "claude", "codex", "pi" }
+local agents = { "claude", "codex", "pi", "agy" }
 
 local function truncate(value, width)
   value = tostring(value)

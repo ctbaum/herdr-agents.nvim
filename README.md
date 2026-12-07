@@ -1,6 +1,6 @@
 # herdr-agents.nvim
 
-Run Claude Code, Codex, and Pi as editor-integrated agents in real
+Run Claude Code, Codex, Pi, and Antigravity CLI as editor-integrated agents in real
 [Herdr](https://herdr.dev) sibling panes without losing their connection to
 Neovim.
 
@@ -19,18 +19,19 @@ binary, installs no mappings, and reserves no leader namespace.
 - Codex via [`ishiooon/codex.nvim`](https://github.com/ishiooon/codex.nvim)
 - Pi via [`ldelossa/pi-ide.nvim`](https://github.com/ldelossa/pi-ide.nvim)
   and its [`pi-ide` extension](https://github.com/ldelossa/pi-ide)
+- Antigravity CLI (`agy`), with no separate Neovim dependency
 
 ## Requirements
 
 - Neovim 0.10+
 - Herdr 0.7.5+ and its `herdr` CLI
-- The upstream plugin for each enabled agent
+- The upstream plugin for each enabled Claude, Codex, or Pi adapter
 - [`folke/snacks.nvim`](https://github.com/folke/snacks.nvim), required by the
   upstream plugins
 
 Enable the Claude and Codex adapters only inside Herdr. Outside Herdr,
-configure those upstream plugins normally. The Pi adapter also works outside
-Herdr using a native Neovim terminal.
+configure those upstream plugins normally. The Pi and AGY adapters also work
+outside Herdr using a native Neovim terminal.
 
 ## Install with lazy.nvim
 
@@ -67,8 +68,8 @@ dependencies.
 
 ## Configuration
 
-Claude and Codex are enabled by default; Pi is opt-in. Their `opts` tables are passed to the
-upstream plugin setup; the Herdr terminal provider itself is always retained.
+Claude and Codex are enabled by default; Pi and AGY are opt-in. Claude, Codex,
+and Pi pass their `opts` tables to the upstream plugin setup.
 
 ```lua
 require("herdr-agents").setup({
@@ -156,6 +157,25 @@ to the corresponding Herdr pane. This complements codex.nvim's `getDiagnostics`
 MCP tool, which lets Codex request diagnostics on demand rather than pushing
 them at the user's request.
 
+## Antigravity CLI
+
+Install `agy`, sign in, and set `agy = { enabled = true }` in your setup.
+Inside Herdr, use a release that supports `herdr agent start --kind agy`
+(verified on 0.9.5). Run `agy` directly in a new checkout first if you need to
+confirm workspace trust: Herdr's managed launch expects an interactive prompt,
+not a sign-in or trust dialog. Install Herdr's `antigravity-cli` integration for
+conversation recovery. Outside Herdr, AGY runs in a Neovim terminal.
+
+- `:Agy [arguments...]` opens or focuses AGY. Use `:Agy --conversation <id>`
+  to resume a saved conversation when starting a new pane.
+- `:AgyFocus` focuses the pane, opening it if needed.
+- `:AgyAdd`, `:[range]AgySendSelection`, and `:AgySendDiagnostics` paste the
+  file path, selected lines (including unsaved text), or LSP diagnostics
+  into the prompt without submitting it.
+
+AGY uses the managed terminal for context handoff, not a native IDE/MCP
+connection. It does not get live cursor updates or editor diff review.
+
 ## Lua API
 
 The public API is launcher-neutral:
@@ -189,7 +209,7 @@ through Herdr. `send()` remains as a compatibility alias for `paste()`.
 ## Agent status
 
 `:HerdrAgentStatus {agent}` shows an on-demand snapshot for `claude`, `codex`,
-or `pi` in a centered, read-only float. Press `q` or Escape to close it. The
+`pi`, or `agy` in a centered, read-only float. Press `q` or Escape to close it. The
 command installs no mapping and works when Neovim is outside Herdr. In that
 case, a separately configured codex.nvim server is still inspected, so a
 running IDE server and an authenticated Codex connection remain distinct.
@@ -247,7 +267,7 @@ Any launcher can request an agent when Neovim starts by setting:
 
 | variable                           | purpose                                                                               |
 | ---------------------------------- | ------------------------------------------------------------------------------------- |
-| `HERDR_NVIM_AGENT`                 | `claude`, `codex`, or `pi`                                                            |
+| `HERDR_NVIM_AGENT`                 | `claude`, `codex`, `pi`, or `agy`                                                     |
 | `HERDR_NVIM_AGENT_ARGS_JSON`       | JSON array of individual CLI arguments; defaults to `[]`                              |
 | `HERDR_NVIM_AGENT_SPLIT_SIDE`       | optional launcher-owned `left` or `right` pane placement                              |
 | `HERDR_NVIM_AGENT_SPLIT_WIDTH_PERCENTAGE` | optional launcher-owned agent pane width                                        |

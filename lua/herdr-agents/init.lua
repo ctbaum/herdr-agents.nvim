@@ -1,6 +1,6 @@
 local M = {}
 local adapters = {}
-local known_agents = { claude = true, codex = true, pi = true }
+local known_agents = { claude = true, codex = true, pi = true, agy = true }
 
 local function dependency(module, repository)
   local ok = pcall(require, module)
@@ -18,6 +18,7 @@ function M.setup(opts)
     claude = { enabled = true, opts = {} },
     codex = { enabled = true, opts = {} },
     pi = { enabled = false, opts = {} },
+    agy = { enabled = false },
     review = { enabled = false, opts = {} },
   }, opts or {})
 
@@ -35,6 +36,10 @@ function M.setup(opts)
     dependency("pi-ide", "ldelossa/pi-ide.nvim")
     adapters.pi = require("herdr-agents.pi")
     adapters.pi.setup(opts.pi.opts)
+  end
+  if opts.agy.enabled then
+    adapters.agy = require("herdr-agents.agy")
+    adapters.agy.setup()
   end
   if opts.review.enabled then
     require("herdr-agents.review").setup(opts.review.opts, {
@@ -66,12 +71,12 @@ function M.setup(opts)
   if launch_args then
     local recovering = vim.env.HERDR_NVIM_AGENT_RECOVER == "1"
     local function launch()
-      local value = adapters[agent]
-      if recovering and value.provider then
-        value.provider.recover_once()
+      local provider = adapters[agent].provider
+      if recovering and provider and provider.recover_once then
+        provider.recover_once()
       end
       M.open(agent, launch_args)
-      if value.provider then value.provider.cancel_recovery() end
+      if provider and provider.cancel_recovery then provider.cancel_recovery() end
     end
     local wait = recovering and math.max(0, tonumber(vim.env.HERDR_NVIM_AGENT_RECOVER_WAIT_MS or "") or 0) or 0
     if wait > 0 then
