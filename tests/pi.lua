@@ -10,6 +10,8 @@ function ide.start() ide.state = { running = true, port = 4567 } end
 function ide.stop() ide.state.running = false end
 package.loaded["pi-ide"] = ide
 package.loaded["pi-ide.lockfile"] = lockfile
+local diff = { open_blocking = function(params) return params end }
+package.loaded["pi-ide.diff"] = diff
 local provider = {
   open = function(command, env, _, focus)
     launch = { command = command, env = env, focus = focus }
@@ -74,22 +76,27 @@ for i = 1, 2 do
 end
 vim.cmd("PiDiffAcceptAll")
 assert(accepted_all == 2)
-vim.cmd("tabnew")
-local future = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_name(future, "/tmp/pi future.lua [pi-proposed]")
-vim.bo[future].buftype = "acwrite"
-vim.api.nvim_set_current_buf(future)
-vim.api.nvim_create_autocmd("BufWriteCmd", {
-  buffer = future,
-  callback = function() accepted_all = accepted_all + 1 end,
-})
-assert(vim.wait(100, function() return accepted_all == 3 end))
+local target = lockfile.lock_dir .. "/target.lua"
+local alias = lockfile.lock_dir .. "/alias.lua"
+vim.fn.writefile({ "original" }, target)
+assert(vim.uv.fs_symlink(target, alias))
+vim.cmd("tabedit " .. vim.fn.fnameescape(alias))
+local params = { new_file_path = target, new_file_contents = "no trailing newline" }
+local result = diff.open_blocking(params)
+assert(result.content[1].text == "FILE_SAVED" and result.content[2].text == params.new_file_contents)
+vim.wait(450) -- Pi finishes writing after the first refresh.
+vim.fn.writefile({ params.new_file_contents }, target, "b")
+assert(vim.wait(2000, function() return vim.api.nvim_get_current_line() == params.new_file_contents end),
+  "Delayed Pi write did not refresh the symlinked buffer")
+vim.fn.delete(alias)
+vim.fn.delete(target)
 
 vim.cmd("PiDiffAutoAcceptToggle")
 assert(vim.fn.readfile(review_mode_file)[1] == "review")
 vim.cmd("PiDiffAutoAcceptToggle")
 assert(vim.fn.readfile(review_mode_file)[1] == "auto-accept")
 vim.fn.writefile({ "review" }, review_mode_file)
+assert(diff.open_blocking(params) == params, "Review mode must delegate to pi-ide")
 local held_for_review = false
 vim.cmd("tabnew")
 local review = vim.api.nvim_create_buf(false, true)

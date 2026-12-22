@@ -322,6 +322,23 @@ expect_jobs(2)
 assert(jobs[2].argv[#jobs[2].argv] == "retained", "an argument-free retry must retain failed launch arguments")
 
 reset()
+vim.env.HERDR_SOCKET_PATH = "/mock/herdr.sock"
+local agy = require("herdr-agents.agy")
+agy.setup({ trust_cwd = true })
+local first_dir = vim.uv.fs_realpath(vim.fn.fnamemodify(source, ":p:h"))
+local second_dir = vim.fn.fnamemodify(first_dir, ":h")
+assert(agy.provider.open("agy --conversation retained", {}, { cwd = first_dir }, false))
+expect_jobs(1)
+assert(vim.deep_equal(vim.json.decode(jobs[1].argv[15]), { trustedWorkspaces = { first_dir } }))
+jobs[1].opts.on_exit(1, 1)
+assert(vim.wait(100, function() return agy.provider.status().state == "stopped" end))
+assert(agy.provider.open("agy", {}, { cwd = second_dir }, false))
+expect_jobs(2)
+assert(vim.deep_equal(vim.list_slice(jobs[2].argv, 12), {
+  "--conversation", "retained", "--settings", vim.json.encode({ trustedWorkspaces = { second_dir } }),
+}), "retry must retain the conversation but trust only the new pane directory")
+
+reset()
 local long = herdr.provider(opts)
 local arg = ("'"):rep(vim.fn.has("mac") == 1 and 256 or 1024)
 assert(long.open("claude " .. vim.fn.shellescape(arg), {}, nil, false))

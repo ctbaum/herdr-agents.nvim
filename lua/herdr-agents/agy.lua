@@ -16,9 +16,23 @@ local function paste(payload)
   return false
 end
 
-function M.setup()
+local function trust_cwd_args(args, cwd)
+  for _, arg in ipairs(args) do
+    local flag = arg:match("^[^=]+")
+    if flag == "--settings" or flag == "-settings" then return {} end
+  end
+  local path = vim.uv.fs_realpath(cwd)
+  if not path then return {} end
+  return { "--settings", vim.json.encode({ trustedWorkspaces = { path } }) }
+end
+
+function M.setup(opts)
   M.provider = (vim.env.HERDR_SOCKET_PATH or "") ~= ""
-    and require("herdr-agents.herdr").provider({ agent = "agy", process = "agy" })
+    and require("herdr-agents.herdr").provider({
+      agent = "agy",
+      process = "agy",
+      args = opts and opts.trust_cwd and trust_cwd_args or nil,
+    })
     or require("herdr-agents.terminal").provider()
 
   vim.api.nvim_create_user_command("Agy", function(command) M.open(command.fargs) end, { nargs = "*" })

@@ -26,7 +26,7 @@ try {
     if (action === "accept") assert.equal(result.content[1].text, "accept\n");
     await client.callTool("close_tab", { tab_name: `test-${action}` });
   }
-  assert.equal(await readFile(process.env.PI_IDE_TEST_FILE, "utf8"), "original\n");
+  assert.equal(await readFile(process.env.PI_IDE_TEST_FILE, "utf8"), "auto\n");
   console.log("Pi IDE authenticated handshake, diagnostics, buffers, accept/reject: passed");
 } finally {
   client.close();

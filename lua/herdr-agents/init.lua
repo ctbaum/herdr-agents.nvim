@@ -39,7 +39,7 @@ function M.setup(opts)
   end
   if opts.agy.enabled then
     adapters.agy = require("herdr-agents.agy")
-    adapters.agy.setup()
+    adapters.agy.setup(opts.agy)
   end
   if opts.review.enabled then
     require("herdr-agents.review").setup(opts.review.opts, {

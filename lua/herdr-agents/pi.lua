@@ -54,6 +54,13 @@ local function save_review_mode(enabled)
   vim.fn.writefile({ enabled and "auto-accept" or "review" }, lock_dir .. "/review-mode")
 end
 
+local function refresh_file(path)
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) and not vim.bo[buf].modified then
+    vim.cmd("silent! checktime " .. buf)
+  end
+end
+
 local function set_auto_accept(enabled)
   save_review_mode(enabled)
   if enabled then M.review(true, true, true) end
@@ -90,6 +97,20 @@ function M.setup(opts)
   require("pi-ide").setup(vim.tbl_deep_extend("force", {
     suggestion = { auto_trigger = false, default_keys = false },
   }, opts or {}, { auto_start = false, claude_code_compatibility = false }))
+
+  local diff = require("pi-ide.diff")
+  local open_diff = diff.open_blocking
+  diff.open_blocking = function(params)
+    if not auto_accept_enabled() then return open_diff(params) end
+
+    -- Pi writes after the reply and sends no completion event. Check once more for slow writes.
+    local path = params.new_file_path
+    local function refresh() refresh_file(path) end
+    vim.defer_fn(refresh, 300)
+    vim.defer_fn(refresh, 1500)
+    return { content = { { type = "text", text = "FILE_SAVED" }, { type = "text", text = params.new_file_contents } } }
+  end
+
   if (vim.env.HERDR_SOCKET_PATH or "") ~= "" then
     M.provider = require("herdr-agents.herdr").provider({
       agent = "pi",
@@ -119,16 +140,6 @@ function M.setup(opts)
   vim.api.nvim_create_user_command("PiDiffAcceptAll", M.accept_all, {})
   vim.api.nvim_create_user_command("PiDiffAutoAcceptToggle", M.toggle_auto_accept, {})
   vim.api.nvim_create_user_command("PiDiffDeny", function() M.review(false) end, {})
-  vim.api.nvim_create_autocmd("BufEnter", {
-    callback = function(event)
-      if not auto_accept_enabled() or not proposal(event.buf) then return end
-      vim.schedule(function()
-        if auto_accept_enabled() and proposal(event.buf) then
-          vim.api.nvim_buf_call(event.buf, function() vim.cmd("silent write") end)
-        end
-      end)
-    end,
-  })
   require("herdr-agents.diagnostics").register("PiSendDiagnostics", M.provider, "Pi")
   vim.api.nvim_create_autocmd("VimLeavePre", {
     callback = function()

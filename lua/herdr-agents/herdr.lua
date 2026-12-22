@@ -330,7 +330,6 @@ function M.provider(opts)
       return false
     end
     local has_current_args = #launch_args > 0
-    if opts.args then vim.list_extend(launch_args, opts.args()) end
     if retry_args and not has_current_args then
       launch_args = vim.deepcopy(retry_args)
     elseif has_current_args then
@@ -344,8 +343,10 @@ function M.provider(opts)
       if not ok then return false end
       launch_args, recovery_pane = assert(recovered_args), candidate
     end
-    local final_args = assert(launch_args)
+    local final_args = vim.deepcopy(launch_args)
     local terminal = config or {}
+    local cwd = terminal.cwd or vim.fn.getcwd()
+    if opts.args then vim.list_extend(final_args, opts.args(final_args, cwd)) end
     local width = tonumber(vim.env.HERDR_NVIM_AGENT_SPLIT_WIDTH_PERCENTAGE)
       or tonumber(terminal.split_width_percentage) or 0.3
     local side = vim.env.HERDR_NVIM_AGENT_SPLIT_SIDE or terminal.split_side
@@ -354,7 +355,7 @@ function M.provider(opts)
       target_pane_id = current.pane_id,
       direction = "right",
       ratio = left and width or 1 - width,
-      cwd = terminal.cwd or vim.fn.getcwd(),
+      cwd = cwd,
       focus = false,
       env = env or vim.empty_dict(),
     })
@@ -396,7 +397,7 @@ function M.provider(opts)
     local function start()
       if owned ~= record or record.cancelled then return false end
       if not same_terminal(record, pane_info(record.pane_id)) then
-        retry_args, owned = vim.deepcopy(final_args), nil
+        retry_args, owned = launch_args, nil
         return false
       end
       attempts = attempts + 1
@@ -425,7 +426,7 @@ function M.provider(opts)
                 ("%s: herdr agent start exited with status %d%s")
                   :format(opts.agent, code, detail ~= "" and (": " .. detail) or ""), vim.log.levels.ERROR
               )
-              retry_args = vim.deepcopy(final_args)
+              retry_args = launch_args
               if not close(record) then record.failed, record.starting = true, false end
             end
           end)
@@ -433,7 +434,7 @@ function M.provider(opts)
       })
       if record.job <= 0 then
         vim.notify(opts.agent .. ": Herdr could not start the agent", vim.log.levels.ERROR)
-        retry_args = vim.deepcopy(final_args)
+        retry_args = launch_args
         if not close(record) then record.failed, record.starting = true, false end
         return false
       end

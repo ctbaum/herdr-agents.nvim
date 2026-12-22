@@ -13,10 +13,25 @@ require("herdr-agents").setup({ claude = { enabled = false }, codex = { enabled 
 local ide = require("pi-ide")
 ide.start()
 assert(ide.state.running)
-vim.fn.writefile({ "review" }, vim.fn.fnamemodify(ide.state.lockfile_path, ":h") .. "/review-mode")
-local file = vim.fn.fnamemodify(ide.state.lockfile_path, ":h") .. "/pi-ide-test.txt"
+local dir = vim.fn.fnamemodify(ide.state.lockfile_path, ":h")
+local file = dir .. "/pi-ide-test.txt"
 vim.fn.writefile({ "original" }, file)
 vim.cmd("edit " .. vim.fn.fnameescape(file))
+local opened = false
+local watch = vim.api.nvim_create_autocmd({ "TabNew", "WinNew", "BufEnter" }, {
+  callback = function() opened = true end,
+})
+local reply = require("pi-ide.tools").handle_invoke(nil, {
+  name = "openDiff",
+  arguments = { old_file_path = file, new_file_path = file, new_file_contents = "auto\n", tab_name = "test-auto" },
+})
+vim.api.nvim_del_autocmd(watch)
+assert(not opened and reply.result.content[1].text == "FILE_SAVED", "Auto-accept opened a diff")
+assert(vim.fn.readfile(file)[1] == "original", "Pi, not Neovim, should write the proposal")
+vim.fn.writefile({ "auto" }, file)
+assert(vim.wait(1000, function() return vim.api.nvim_get_current_line() == "auto" end), "Buffer did not refresh")
+
+vim.fn.writefile({ "review" }, dir .. "/review-mode")
 vim.diagnostic.set(vim.api.nvim_create_namespace("pi-protocol"), 0, {
   { lnum = 0, col = 0, message = "protocol diagnostic", severity = vim.diagnostic.severity.WARN },
 })

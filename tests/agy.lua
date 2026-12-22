@@ -6,8 +6,9 @@ vim.env.HERDR_NVIM_AGENT_ARGS_JSON = vim.json.encode({ "--conversation", "test s
 vim.env.HERDR_NVIM_AGENT_RECOVER = nil
 
 local herdr = require("herdr-agents.herdr")
-local argv, pasted
+local argv, pasted, launch_args
 herdr.provider = function(opts)
+  launch_args = opts.args
   assert(opts.agent == "agy" and opts.process == "agy")
   return {
     open = function(command)
@@ -27,6 +28,7 @@ api.setup({ claude = { enabled = false }, codex = { enabled = false }, agy = { e
 assert(vim.deep_equal(api.enabled_agents(), { "agy" }))
 assert(vim.wait(100, function() return argv ~= nil end))
 assert(vim.deep_equal(argv, { "--conversation", "test session's id" }))
+assert(launch_args == nil, "auto-trust must be opt-in")
 assert(api.pane("agy") == "agent-pane")
 local status = api.status("agy")
 assert(status.state == "ready" and not status.ide_connected and status.ide_server == nil)
@@ -40,6 +42,14 @@ vim.cmd("AgyAdd")
 assert(pasted == "Current file: " .. file)
 assert(vim.fn.exists(":AgySendDiagnostics") == 2)
 assert(vim.deep_equal(require("herdr-agents.status").complete("ag"), { "agy" }))
+
+require("herdr-agents.agy").setup({ trust_cwd = true })
+local cwd = vim.uv.fs_realpath(vim.fn.getcwd())
+local extra = launch_args({ "--conversation", "id" }, cwd)
+assert(extra[1] == "--settings" and #extra == 2)
+assert(vim.deep_equal(vim.json.decode(extra[2]), { trustedWorkspaces = { cwd } }))
+assert(#launch_args({ "--settings", "/path/to/settings.json" }, cwd) == 0)
+assert(#launch_args({ "--settings={}" }, cwd) == 0)
 
 vim.env.HERDR_SOCKET_PATH = nil
 local terminal = require("herdr-agents.terminal")

@@ -129,10 +129,10 @@ panes by their position. Existing sessions are left alone.
 
 Context commands paste without submitting, giving you a chance to edit the
 prompt. The extension also receives live cursor/selection context, provides
-editor diagnostics and open tabs, and previews its `write`/`edit` tool calls
-as interactive diffs. Proposals are accepted automatically by default. Toggle
-`:PiDiffAutoAcceptToggle` to inspect and edit each proposal before saving it,
-or close a diff window to reject it.
+editor diagnostics and open tabs, and accepts `write`/`edit` proposals without
+opening a diff tab by default. Use `:PiDiffAutoAcceptToggle` to review each
+proposal in an interactive diff. Edit and save it to accept, or close a diff
+window to reject it.
 
 Automatic suggestions and their default mappings are disabled. Opt in with
 `pi.opts.suggestion`, or map `require("pi-ide.suggestion").trigger()` and
@@ -161,10 +161,11 @@ them at the user's request.
 
 Install `agy`, sign in, and set `agy = { enabled = true }` in your setup.
 Inside Herdr, use a release that supports `herdr agent start --kind agy`
-(verified on 0.9.5). Run `agy` directly in a new checkout first if you need to
-confirm workspace trust: Herdr's managed launch expects an interactive prompt,
-not a sign-in or trust dialog. Install Herdr's `antigravity-cli` integration for
-conversation recovery. Outside Herdr, AGY runs in a Neovim terminal.
+(verified on 0.9.5). Herdr's managed launch expects an interactive prompt, not a sign-in or trust dialog.
+Run `agy` directly to confirm trust in a new checkout, or set `agy = { enabled = true, trust_cwd = true }`
+to trust the pane's working directory for that launch only. This does not change AGY's saved settings.
+Explicit `--settings` arguments take precedence. Only enable `trust_cwd` if you trust the checkouts you open.
+Install Herdr's `antigravity-cli` integration for conversation recovery. Outside Herdr, AGY runs in a Neovim terminal.
 
 - `:Agy [arguments...]` opens or focuses AGY. Use `:Agy --conversation <id>`
   to resume a saved conversation when starting a new pane.
